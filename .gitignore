@@ -1,0 +1,21 @@
+target/
+!.mvn/wrapper/maven-wrapper.jar
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# Real receipt PDFs (personal data — never commit). Test fixtures live under src/.
+/*.pdf
+
+# OS
+.DS_Store
+
+# Logs / local env
+*.log
+.env
