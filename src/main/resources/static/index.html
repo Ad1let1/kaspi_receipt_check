@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kaspi Receipt Checker</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f4f6f9;
+      color: #1a1a2e;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 16px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 32px;
+    }
+
+    .logo {
+      width: 40px;
+      height: 40px;
+      background: #e31e25;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -1px;
+    }
+
+    h1 { font-size: 22px; font-weight: 700; color: #1a1a2e; }
+    h1 span { color: #e31e25; }
+
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 2px 16px rgba(0,0,0,0.08);
+      padding: 28px;
+      width: 100%;
+      max-width: 560px;
+    }
+
+    .card + .card { margin-top: 16px; }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #888;
+      margin-bottom: 16px;
+    }
+
+    /* Drop zone */
+    .drop-zone {
+      border: 2px dashed #d0d5e0;
+      border-radius: 12px;
+      padding: 40px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+    }
+
+    .drop-zone:hover, .drop-zone.over {
+      border-color: #e31e25;
+      background: #fff5f5;
+    }
+
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .drop-icon {
+      font-size: 40px;
+      margin-bottom: 12px;
+      line-height: 1;
+    }
+
+    .drop-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: #1a1a2e;
+      margin-bottom: 4px;
+    }
+
+    .drop-sub {
+      font-size: 13px;
+      color: #888;
+    }
+
+    .drop-zone.has-file {
+      border-color: #22c55e;
+      background: #f0fdf4;
+    }
+
+    .drop-zone.has-file .drop-icon::after { content: "✅"; }
+    .drop-zone:not(.has-file) .drop-icon::after { content: "📄"; }
+
+    /* Fields */
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+    .field { margin-bottom: 14px; }
+    .field:last-child { margin-bottom: 0; }
+
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #555;
+      margin-bottom: 5px;
+    }
+
+    label .req { color: #e31e25; }
+    label .opt { color: #aaa; font-weight: 400; }
+
+    input[type="text"], input[type="number"], input[type="password"] {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 8px;
+      font-size: 14px;
+      color: #1a1a2e;
+      background: #fafafa;
+      transition: border-color 0.15s;
+      outline: none;
+    }
+
+    input:focus { border-color: #e31e25; background: #fff; }
+
+    /* Result */
+    #result { display: none; }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      margin-bottom: 16px;
+    }
+
+    .status-badge.ok    { background: #dcfce7; color: #15803d; }
+    .status-badge.info  { background: #dbeafe; color: #1d4ed8; }
+    .status-badge.warn  { background: #fef9c3; color: #a16207; }
+    .status-badge.error { background: #fee2e2; color: #b91c1c; }
+
+    .result-message {
+      font-size: 15px;
+      color: #374151;
+      margin-bottom: 16px;
+      line-height: 1.5;
+    }
+
+    .result-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .result-item {
+      background: #f8fafc;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .result-item-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 3px;
+    }
+
+    .result-item-value {
+      font-size: 14px;
+      font-weight: 600;
+      color: #1a1a2e;
+    }
+
+    /* Spinner */
+    #spinner { display: none; text-align: center; padding: 32px; }
+
+    .spin {
+      width: 36px;
+      height: 36px;
+      border: 3px solid #f0f0f0;
+      border-top-color: #e31e25;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      margin: 0 auto 12px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .spin-label { font-size: 14px; color: #888; }
+
+    /* Raw JSON toggle */
+    details { margin-top: 16px; }
+    summary {
+      font-size: 12px;
+      color: #aaa;
+      cursor: pointer;
+      user-select: none;
+    }
+    pre {
+      margin-top: 8px;
+      background: #f1f5f9;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 12px;
+      overflow-x: auto;
+      color: #334155;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">K</div>
+  <h1>Kaspi <span>Receipt</span> Checker</h1>
+</header>
+
+<!-- Drop zone -->
+<div class="card">
+  <div class="card-title">Чек (PDF)</div>
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" accept=".pdf,application/pdf">
+    <div class="drop-icon" id="dropIcon"></div>
+    <div class="drop-title" id="dropTitle">Перетащите PDF или нажмите для выбора</div>
+    <div class="drop-sub" id="dropSub">Фискальный чек или перевод · до 5 МБ</div>
+  </div>
+</div>
+
+<!-- Settings -->
+<div class="card">
+  <div class="card-title">Параметры проверки</div>
+
+  <div class="field-row">
+    <div class="field">
+      <label>User ID <span class="req">*</span></label>
+      <input type="text" id="userId" placeholder="user-1" value="user-1">
+    </div>
+    <div class="field">
+      <label>Сумма <span class="opt">(опционально)</span></label>
+      <input type="number" id="price" placeholder="1000" min="0" step="0.01">
+    </div>
+  </div>
+
+  <div class="field-row">
+    <div class="field">
+      <label>ИИН/БИН продавца <span class="opt">(опционально)</span></label>
+      <input type="text" id="iin" placeholder="123456789012">
+    </div>
+    <div class="field">
+      <label>Имя продавца <span class="opt">(опционально)</span></label>
+      <input type="text" id="sellerName" placeholder="ТОО Название">
+    </div>
+  </div>
+
+  <div class="field">
+    <label>API Key <span class="req">*</span></label>
+    <input type="password" id="apiKey" placeholder="local-dev-key" value="local-dev-key">
+  </div>
+</div>
+
+<!-- Spinner -->
+<div class="card" id="spinner">
+  <div class="spin"></div>
+  <div class="spin-label">Проверяем чек…</div>
+</div>
+
+<!-- Result -->
+<div class="card" id="result">
+  <div class="card-title">Результат</div>
+  <div class="status-badge" id="statusBadge"></div>
+  <div class="result-message" id="resultMessage"></div>
+  <div class="result-grid" id="resultGrid"></div>
+  <details>
+    <summary>Raw JSON</summary>
+    <pre id="resultRaw"></pre>
+  </details>
+</div>
+
+<script>
+  const dropZone  = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const dropTitle = document.getElementById('dropTitle');
+  const dropSub   = document.getElementById('dropSub');
+  const dropIcon  = document.getElementById('dropIcon');
+  const spinner   = document.getElementById('spinner');
+  const resultEl  = document.getElementById('result');
+
+  // Drag-over highlight
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('over');
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) handleFile(fileInput.files[0]);
+  });
+
+  function handleFile(file) {
+    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+      alert('Пожалуйста, выберите PDF файл.');
+      return;
+    }
+    dropZone.classList.add('has-file');
+    dropTitle.textContent = file.name;
+    dropSub.textContent   = formatSize(file.size);
+    submitReceipt(file);
+  }
+
+  async function submitReceipt(file) {
+    const userId    = document.getElementById('userId').value.trim();
+    const price     = document.getElementById('price').value.trim();
+    const iin       = document.getElementById('iin').value.trim();
+    const sellerName = document.getElementById('sellerName').value.trim();
+    const apiKey    = document.getElementById('apiKey').value.trim();
+
+    if (!userId) { alert('Укажите User ID'); return; }
+    if (!apiKey) { alert('Укажите API Key'); return; }
+
+    resultEl.style.display = 'none';
+    spinner.style.display  = 'block';
+
+    const form = new FormData();
+    form.append('file', file);
+    form.append('userId', userId);
+    if (price)      form.append('price', price);
+    if (iin)        form.append('iin', iin);
+    if (sellerName) form.append('sellerName', sellerName);
+
+    try {
+      const res = await fetch('/api/v1/receipts/verify', {
+        method: 'POST',
+        headers: { 'X-API-Key': apiKey },
+        body: form
+      });
+
+      const data = await res.json();
+      spinner.style.display = 'none';
+      showResult(data, res.ok);
+    } catch (err) {
+      spinner.style.display = 'none';
+      showError('Не удалось подключиться к серверу: ' + err.message);
+    }
+  }
+
+  const STATUS_CLASS = {
+    VALID:                        'ok',
+    BALANCE_TOPPED_UP:            'ok',
+    DUPLICATE:                    'info',
+    REJECTED_UNDERPAY:            'error',
+    REJECTED_OVERPAY:             'error',
+    REJECTED_TOO_OLD:             'error',
+    REJECTED_IIN_MISMATCH:        'error',
+    REJECTED_SELLER_MISMATCH:     'error',
+    REJECTED_AMOUNT_MISMATCH:     'error',
+    REJECTED_RECIPIENT_MISMATCH:  'error',
+    REJECTED_TAMPER_SUSPECTED:    'error',
+    RECEIPT_NOT_FOUND:            'warn',
+    UNREADABLE_PDF:               'warn',
+    TRANSIENT_KASPI_ERROR:        'warn',
+    TRANSIENT_EXTRACTION_ERROR:   'warn',
+  };
+
+  const STATUS_ICON = { ok: '✅', info: 'ℹ️', warn: '⚠️', error: '❌' };
+
+  const LABELS = {
+    checkNumber:    'Номер чека',
+    amount:         'Сумма',
+    companyName:    'Продавец',
+    paymentMethod:  'Способ оплаты',
+    balance:        'Баланс',
+    due:            'Остаток',
+    previousUserId: 'Предыдущий пользователь',
+    retryAfter:     'Повторить через (сек)',
+  };
+
+  function showResult(data, ok) {
+    const cls   = STATUS_CLASS[data.status] || (ok ? 'ok' : 'error');
+    const icon  = STATUS_ICON[cls];
+
+    document.getElementById('statusBadge').className = 'status-badge ' + cls;
+    document.getElementById('statusBadge').textContent = icon + ' ' + (data.status || 'UNKNOWN');
+    document.getElementById('resultMessage').textContent = data.message || '';
+
+    const grid = document.getElementById('resultGrid');
+    grid.innerHTML = '';
+    for (const [key, label] of Object.entries(LABELS)) {
+      if (data[key] == null) continue;
+      const item = document.createElement('div');
+      item.className = 'result-item';
+      item.innerHTML = `<div class="result-item-label">${label}</div>
+                        <div class="result-item-value">${data[key]}</div>`;
+      grid.appendChild(item);
+    }
+
+    document.getElementById('resultRaw').textContent = JSON.stringify(data, null, 2);
+    resultEl.style.display = 'block';
+  }
+
+  function showError(msg) {
+    showResult({ status: 'CONNECTION_ERROR', message: msg }, false);
+  }
+
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+</script>
+</body>
+</html>

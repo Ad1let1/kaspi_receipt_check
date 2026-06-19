@@ -16,14 +16,17 @@ import kz.receiptcheck.parser.KaspiDateTimes;
 import kz.receiptcheck.util.Amounts;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
  * Extracts transfer-receipt fields using the Claude vision API. The PDF (which is a single
  * flat image with no text layer) is sent as a document block and Claude returns a typed,
  * schema-constrained {@link TransferReceiptExtraction} via structured outputs.
+ * Inactive when app.transfer.stub.enabled=true (StubTransferReceiptExtractor is used instead).
  */
 @Component
+@ConditionalOnProperty(name = "app.transfer.stub.enabled", havingValue = "false", matchIfMissing = true)
 public class ClaudeTransferReceiptExtractor implements TransferReceiptExtractor {
 
     private static final Logger log = LoggerFactory.getLogger(ClaudeTransferReceiptExtractor.class);

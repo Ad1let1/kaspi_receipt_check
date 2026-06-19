@@ -70,6 +70,14 @@ app:
     account-names: ${TRANSFER_ACCOUNT_NAMES:}
     # Reject transfer receipts that fail tamper heuristics (metadata/structure checks).
     reject-on-tamper-suspicion: true
+    stub:
+      # Set to true to bypass the Claude API. The values below are returned for every
+      # transfer receipt. Set recipient-name to match your TRANSFER_ACCOUNT_NAMES.
+      enabled: ${APP_TRANSFER_STUB_ENABLED:false}
+      check-number: "STUB-001"
+      amount: 1000
+      recipient-name: ""
+      sender-name: "Test Sender"
   retry:
     # Advertised to clients on transient Kaspi failures (seconds).
     retry-after-seconds: 5
