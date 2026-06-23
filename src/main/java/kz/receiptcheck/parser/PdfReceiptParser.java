@@ -178,11 +178,12 @@ public class PdfReceiptParser {
     private BigDecimal extractPdfAmount(String text) {
         if (text == null) return null;
         Matcher matcher = PDF_AMOUNT.matcher(text);
+        BigDecimal last = null;
         while (matcher.find()) {
             BigDecimal amount = Amounts.normalize(matcher.group(1));
-            if (amount != null) return amount;
+            if (amount != null) last = amount;
         }
-        return null;
+        return last;
     }
 
     private static Optional<String> group(Pattern pattern, String input) {

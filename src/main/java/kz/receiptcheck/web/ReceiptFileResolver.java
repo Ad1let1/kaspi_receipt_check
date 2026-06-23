@@ -61,6 +61,9 @@ public class ReceiptFileResolver {
         } catch (IllegalArgumentException ex) {
             throw new InvalidFileException("Invalid file URL.");
         }
+        if (!"https".equalsIgnoreCase(uri.getScheme())) {
+            throw new InvalidFileException("Only HTTPS URLs are allowed for file download.");
+        }
         HttpRequest request = HttpRequest.newBuilder(uri)
                 .timeout(properties.urlDownloadTimeout())
                 .GET()

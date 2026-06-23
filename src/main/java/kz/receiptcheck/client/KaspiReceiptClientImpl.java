@@ -47,8 +47,15 @@ public class KaspiReceiptClientImpl implements KaspiReceiptClient {
 
     @Override
     public KaspiReceiptData fetch(String checkNumber, String kaspiPath) {
+        URI uri;
+        try {
+            uri = URI.create(baseUrl + kaspiPath);
+        } catch (IllegalArgumentException ex) {
+            log.warn("Malformed kaspiPath for {}: {}", checkNumber, kaspiPath);
+            throw new KaspiReceiptNotFoundException(checkNumber);
+        }
         Mono<RawResponse> request = webClient.get()
-                .uri(URI.create(baseUrl + kaspiPath))
+                .uri(uri)
                 .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_HTML)
                 .exchangeToMono(response -> {
                     HttpStatusCode status = response.statusCode();
