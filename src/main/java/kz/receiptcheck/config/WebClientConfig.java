@@ -19,6 +19,7 @@ public class WebClientConfig {
     @Bean
     public WebClient kaspiWebClient(KaspiClientProperties properties) {
         HttpClient httpClient = HttpClient.create()
+                .followRedirect(true)
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS,
                         (int) properties.connectTimeout().toMillis())
                 .responseTimeout(properties.readTimeout())

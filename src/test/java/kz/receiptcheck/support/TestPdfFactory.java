@@ -54,21 +54,6 @@ public final class TestPdfFactory {
         }
     }
 
-    /** A single-page, image-only PDF with a controllable producer - used for tamper-inspector tests. */
-    public static byte[] imageOnlyWithProducer(String producer) throws Exception {
-        try (PDDocument document = new PDDocument()) {
-            PDPage page = new PDPage();
-            document.addPage(page);
-            BufferedImage img = qrImage("https://example.com/x");
-            PDImageXObject image = LosslessFactory.createFromImage(document, img);
-            try (PDPageContentStream cs = new PDPageContentStream(document, page)) {
-                cs.drawImage(image, 40, 400, 300, 300);
-            }
-            document.getDocumentInformation().setProducer(producer);
-            return toBytes(document);
-        }
-    }
-
     private static BufferedImage qrImage(String url) throws Exception {
         BitMatrix matrix = new QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, 400, 400);
         return MatrixToImageWriter.toBufferedImage(matrix);

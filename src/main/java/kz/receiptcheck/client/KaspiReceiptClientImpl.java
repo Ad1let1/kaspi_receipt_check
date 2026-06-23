@@ -1,5 +1,6 @@
 package kz.receiptcheck.client;
 
+import java.net.URI;
 import kz.receiptcheck.client.exception.KaspiReceiptNotFoundException;
 import kz.receiptcheck.client.exception.KaspiTransientException;
 import kz.receiptcheck.config.KaspiClientProperties;
@@ -14,12 +15,12 @@ import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
 /**
- * Calls Kaspi's {@code /web?extTranId=...&sale_date=...} verification endpoint.
+ * Calls Kaspi's receipt verification endpoint using the path extracted from the QR code.
  *
- * <p>Error semantics mirror the reference service:
+ * <p>Error semantics:
  * <ul>
  *   <li>a fast HTTP 5xx is retried once (configurable) after a short delay;</li>
- *   <li>a 4xx (incl. 404) means the receipt is unknown to Kaspi - permanent rejection;</li>
+ *   <li>a 4xx (incl. 404) means the receipt is unknown to Kaspi — permanent rejection;</li>
  *   <li>repeated 5xx / timeout / network error is reported as a retry-safe transient failure.</li>
  * </ul>
  */
@@ -31,34 +32,32 @@ public class KaspiReceiptClientImpl implements KaspiReceiptClient {
     private final WebClient webClient;
     private final KaspiReceiptResponseParser responseParser;
     private final Retry retrySpec;
+    private final String baseUrl;
 
     public KaspiReceiptClientImpl(WebClient kaspiWebClient,
                                   KaspiReceiptResponseParser responseParser,
                                   KaspiClientProperties properties) {
         this.webClient = kaspiWebClient;
         this.responseParser = responseParser;
+        this.baseUrl = properties.baseUrl();
         this.retrySpec = Retry.fixedDelay(properties.retryAttempts(), properties.retryDelay())
                 .filter(KaspiReceiptClientImpl::isRetryableServerError)
                 .onRetryExhaustedThrow((spec, signal) -> signal.failure());
     }
 
     @Override
-    public KaspiReceiptData fetch(String extTranId, String rawSaleDate) {
+    public KaspiReceiptData fetch(String checkNumber, String kaspiPath) {
         Mono<RawResponse> request = webClient.get()
-                .uri(builder -> builder.path("/web")
-                        .queryParam("extTranId", extTranId)
-                        .queryParam("sale_date", rawSaleDate)
-                        .build())
+                .uri(URI.create(baseUrl + kaspiPath))
                 .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_HTML)
                 .exchangeToMono(response -> {
                     HttpStatusCode status = response.statusCode();
                     if (status.is5xxServerError()) {
-                        // Surface as a WebClientResponseException so the retry filter can act.
                         return response.createException().flatMap(Mono::error);
                     }
                     if (status.is4xxClientError()) {
                         return response.releaseBody()
-                                .then(Mono.error(new KaspiReceiptNotFoundException(extTranId)));
+                                .then(Mono.error(new KaspiReceiptNotFoundException(checkNumber)));
                     }
                     MediaType contentType = response.headers().contentType().orElse(MediaType.TEXT_HTML);
                     return response.bodyToMono(String.class)
@@ -73,13 +72,13 @@ public class KaspiReceiptClientImpl implements KaspiReceiptClient {
         } catch (KaspiReceiptNotFoundException ex) {
             throw ex;
         } catch (Exception ex) {
-            log.warn("Transient failure calling Kaspi for {}: {}", extTranId, ex.toString());
+            log.warn("Transient failure calling Kaspi for {}: {}", checkNumber, ex.toString());
             throw new KaspiTransientException("Kaspi receipt service is unavailable", ex);
         }
         if (raw == null) {
             throw new KaspiTransientException("Empty response from Kaspi receipt service");
         }
-        return responseParser.parse(extTranId, raw.contentType(), raw.body());
+        return responseParser.parse(checkNumber, raw.contentType(), raw.body());
     }
 
     private static boolean isRetryableServerError(Throwable throwable) {

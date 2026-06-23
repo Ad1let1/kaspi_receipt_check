@@ -7,29 +7,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
-import java.util.List;
 import kz.receiptcheck.config.AppValidationProperties;
 import kz.receiptcheck.config.SecurityConfig;
-import kz.receiptcheck.security.ApiKeyAuthFilter;
-import kz.receiptcheck.security.ApiKeyProperties;
 import kz.receiptcheck.service.ReceiptVerificationService;
 import kz.receiptcheck.web.dto.VerificationStatus;
 import kz.receiptcheck.web.dto.VerifyReceiptResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(ReceiptController.class)
-@Import({SecurityConfig.class, ReceiptControllerTest.TestConfig.class})
+@Import(SecurityConfig.class)
 class ReceiptControllerTest {
-
-    private static final String KEY = "test-key";
 
     @Autowired
     private MockMvc mvc;
@@ -41,31 +34,8 @@ class ReceiptControllerTest {
     @MockBean
     private AppValidationProperties validationProperties;
 
-    @TestConfiguration
-    static class TestConfig {
-        @Bean
-        ApiKeyProperties apiKeyProperties() {
-            return new ApiKeyProperties(List.of(KEY));
-        }
-    }
-
     private MockMultipartFile pdfPart() {
         return new MockMultipartFile("file", "receipt.pdf", "application/pdf", "%PDF-1.4".getBytes());
-    }
-
-    @Test
-    void rejectsRequestWithoutApiKey() throws Exception {
-        mvc.perform(multipart("/api/v1/receipts/verify").file(pdfPart()).param("userId", "u1"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void rejectsRequestWithWrongApiKey() throws Exception {
-        mvc.perform(multipart("/api/v1/receipts/verify")
-                        .file(pdfPart())
-                        .param("userId", "u1")
-                        .header(ApiKeyAuthFilter.API_KEY_HEADER, "wrong"))
-                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -79,8 +49,7 @@ class ReceiptControllerTest {
 
         mvc.perform(multipart("/api/v1/receipts/verify")
                         .file(pdfPart())
-                        .param("userId", "u1")
-                        .header(ApiKeyAuthFilter.API_KEY_HEADER, KEY))
+                        .param("userId", "u1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("VALID"))
                 .andExpect(jsonPath("$.checkNumber").value("KKM1"));
@@ -88,9 +57,7 @@ class ReceiptControllerTest {
 
     @Test
     void returnsBadRequestWhenUserIdMissing() throws Exception {
-        mvc.perform(multipart("/api/v1/receipts/verify")
-                        .file(pdfPart())
-                        .header(ApiKeyAuthFilter.API_KEY_HEADER, KEY))
+        mvc.perform(multipart("/api/v1/receipts/verify").file(pdfPart()))
                 .andExpect(status().isBadRequest());
     }
 }

@@ -2,7 +2,6 @@ package kz.receiptcheck.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 import kz.receiptcheck.client.KaspiReceiptData;
 import kz.receiptcheck.parser.KaspiDateTimes;
@@ -63,20 +62,4 @@ public class ReceiptValidator {
         return maxOverpay != null && amount.compareTo(price.add(maxOverpay)) > 0;
     }
 
-    /**
-     * Confirms a transfer's recipient is one of the configured account names. When no names are
-     * configured the check is skipped (returns empty). Matching is case-insensitive and trimmed.
-     */
-    public Optional<VerificationStatus> checkRecipient(String recipientName, List<String> accountNames) {
-        if (accountNames == null || accountNames.isEmpty()) {
-            return Optional.empty();
-        }
-        if (recipientName == null || recipientName.isBlank()) {
-            return Optional.of(VerificationStatus.REJECTED_RECIPIENT_MISMATCH);
-        }
-        String normalized = recipientName.trim();
-        boolean matches = accountNames.stream()
-                .anyMatch(name -> name != null && name.trim().equalsIgnoreCase(normalized));
-        return matches ? Optional.empty() : Optional.of(VerificationStatus.REJECTED_RECIPIENT_MISMATCH);
-    }
 }

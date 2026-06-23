@@ -34,28 +34,37 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Extracts the Kaspi transaction id and sale date from a receipt PDF.
+ * Extracts the Kaspi verification path and check number from a receipt PDF.
  *
  * <p>Strategy, cheapest first:
  * <ol>
- *   <li>scan the PDF text layer for the {@code receipt.kaspi.kz} verification URL;</li>
+ *   <li>scan the PDF text layer for a {@code receipt.kaspi.kz} URL;</li>
  *   <li>scan link annotations for the same URL;</li>
  *   <li>render each page and decode the embedded QR code with ZXing.</li>
  * </ol>
- * All three yield the same URL ({@code .../web?extTranId=...&sale_date=...}), from which
- * the parameters are read.
+ * Handles both URL formats Kaspi produces:
+ * <ul>
+ *   <li>old: {@code /web?extTranId=...&sale_date=...}</li>
+ *   <li>new: {@code /web/fiscal?i=...&f=...&s=...&t=...}</li>
+ * </ul>
  */
 @Component
 public class PdfReceiptParser {
 
     private static final Logger log = LoggerFactory.getLogger(PdfReceiptParser.class);
 
-    /** Matches the Kaspi verification URL wherever it appears (text, annotation or QR payload). */
     private static final Pattern KASPI_URL = Pattern.compile(
-            "https?://receipt\\.kaspi\\.kz/\\S*extTranId=[^\\s\"'<>]+", Pattern.CASE_INSENSITIVE);
-    private static final Pattern EXT_TRAN_ID = Pattern.compile("[?&]extTranId=([^&\\s]+)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern SALE_DATE = Pattern.compile("[?&]sale_date=([^&\\s]+)", Pattern.CASE_INSENSITIVE);
-    /** Amount printed on the PDF, e.g. "Сумма 1 000,50 ₸" - used only for an optional cross-check. */
+            "https?://receipt\\.kaspi\\.kz(/\\S+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern EXT_TRAN_ID = Pattern.compile(
+            "[?&]extTranId=([^&\\s]+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern FISCAL_I = Pattern.compile(
+            "[?&]i=([^&\\s]+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SALE_DATE = Pattern.compile(
+            "[?&]sale_date=([^&\\s]+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TIMESTAMP_T = Pattern.compile(
+            "[?&]t=([^&\\s]+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TEXT_CHECK_NUMBER = Pattern.compile(
+            "№\\s*чека\\s+(\\S+)");
     private static final Pattern PDF_AMOUNT = Pattern.compile("([0-9][0-9.,\\s\\u00A0]*)\\s*₸");
 
     private static final float RENDER_DPI = 300f;
@@ -66,21 +75,30 @@ public class PdfReceiptParser {
         }
         try (PDDocument document = Loader.loadPDF(pdfBytes)) {
             String text = extractText(document);
-            String url = findUrlInText(text)
+            String fullUrl = findUrlInText(text)
                     .or(() -> findUrlInAnnotations(document))
                     .or(() -> findUrlInQrCodes(document))
                     .orElseThrow(() -> new ReceiptParseException(
                             "Could not find a Kaspi verification URL in the PDF"));
 
-            String extTranId = group(EXT_TRAN_ID, url)
+            String kaspiPath = group(KASPI_URL, fullUrl)
+                    .orElseThrow(() -> new ReceiptParseException("Could not extract path from Kaspi URL"));
+
+            String checkNumber = findCheckNumberInText(text)
+                    .or(() -> group(EXT_TRAN_ID, fullUrl).map(PdfReceiptParser::urlDecode))
+                    .or(() -> group(FISCAL_I, fullUrl).map(PdfReceiptParser::urlDecode))
+                    .orElse(kaspiPath);
+
+            String rawDateTime = group(SALE_DATE, fullUrl)
+                    .or(() -> group(TIMESTAMP_T, fullUrl))
                     .map(PdfReceiptParser::urlDecode)
-                    .orElseThrow(() -> new ReceiptParseException("extTranId missing from Kaspi URL"));
-            String rawSaleDate = group(SALE_DATE, url).map(PdfReceiptParser::urlDecode).orElse(null);
-            LocalDateTime saleDateTime = KaspiDateTimes.parseOrNull(rawSaleDate);
+                    .orElse(null);
+            LocalDateTime saleDateTime = KaspiDateTimes.parseOrNull(rawDateTime);
+
             BigDecimal pdfAmount = extractPdfAmount(text);
 
-            log.debug("Parsed receipt extTranId={} saleDate={}", extTranId, rawSaleDate);
-            return new ParsedReceipt(extTranId, rawSaleDate, saleDateTime, pdfAmount);
+            log.debug("Parsed receipt checkNumber={} path={}", checkNumber, kaspiPath);
+            return new ParsedReceipt(checkNumber, kaspiPath, saleDateTime, pdfAmount);
         } catch (ReceiptParseException ex) {
             throw ex;
         } catch (IOException ex) {
@@ -89,29 +107,25 @@ public class PdfReceiptParser {
     }
 
     private String extractText(PDDocument document) throws IOException {
-        PDFTextStripper stripper = new PDFTextStripper();
-        return stripper.getText(document);
+        return new PDFTextStripper().getText(document);
     }
 
     private Optional<String> findUrlInText(String text) {
-        if (text == null) {
-            return Optional.empty();
-        }
+        if (text == null) return Optional.empty();
         Matcher matcher = KASPI_URL.matcher(text);
-        return matcher.find() ? Optional.of(matcher.group()) : Optional.empty();
+        return matcher.find() ? Optional.of(matcher.group(0)) : Optional.empty();
     }
 
     private Optional<String> findUrlInAnnotations(PDDocument document) {
         try {
             for (var page : document.getPages()) {
-                List<PDAnnotation> annotations = page.getAnnotations();
-                for (PDAnnotation annotation : annotations) {
+                for (PDAnnotation annotation : page.getAnnotations()) {
                     if (annotation instanceof PDAnnotationLink link
                             && link.getAction() instanceof PDActionURI uri
                             && uri.getURI() != null) {
                         Matcher matcher = KASPI_URL.matcher(uri.getURI());
                         if (matcher.find()) {
-                            return Optional.of(matcher.group());
+                            return Optional.of(matcher.group(0));
                         }
                     }
                 }
@@ -127,7 +141,6 @@ public class PdfReceiptParser {
         Map<DecodeHintType, Object> hints = Map.of(
                 DecodeHintType.TRY_HARDER, Boolean.TRUE,
                 DecodeHintType.POSSIBLE_FORMATS, List.of(BarcodeFormat.QR_CODE));
-
         for (int page = 0; page < document.getNumberOfPages(); page++) {
             try {
                 BufferedImage image = renderer.renderImageWithDPI(page, RENDER_DPI, ImageType.RGB);
@@ -135,7 +148,7 @@ public class PdfReceiptParser {
                 if (decoded != null) {
                     Matcher matcher = KASPI_URL.matcher(decoded);
                     if (matcher.find()) {
-                        return Optional.of(matcher.group());
+                        return Optional.of(matcher.group(0));
                     }
                 }
             } catch (IOException ex) {
@@ -156,16 +169,18 @@ public class PdfReceiptParser {
         }
     }
 
+    private Optional<String> findCheckNumberInText(String text) {
+        if (text == null) return Optional.empty();
+        Matcher matcher = TEXT_CHECK_NUMBER.matcher(text);
+        return matcher.find() ? Optional.of(matcher.group(1)) : Optional.empty();
+    }
+
     private BigDecimal extractPdfAmount(String text) {
-        if (text == null) {
-            return null;
-        }
+        if (text == null) return null;
         Matcher matcher = PDF_AMOUNT.matcher(text);
         while (matcher.find()) {
             BigDecimal amount = Amounts.normalize(matcher.group(1));
-            if (amount != null) {
-                return amount;
-            }
+            if (amount != null) return amount;
         }
         return null;
     }

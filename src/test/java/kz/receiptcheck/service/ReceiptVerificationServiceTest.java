@@ -20,7 +20,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-/** Routing behaviour of the facade: QR present -> fiscal path, absent -> transfer path. */
 @ExtendWith(MockitoExtension.class)
 class ReceiptVerificationServiceTest {
 
@@ -28,8 +27,6 @@ class ReceiptVerificationServiceTest {
     private PdfReceiptParser pdfReceiptParser;
     @Mock
     private FiscalReceiptVerifier fiscalReceiptVerifier;
-    @Mock
-    private TransferReceiptVerifier transferReceiptVerifier;
 
     private ReceiptVerificationService service;
 
@@ -38,7 +35,7 @@ class ReceiptVerificationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ReceiptVerificationService(pdfReceiptParser, fiscalReceiptVerifier, transferReceiptVerifier);
+        service = new ReceiptVerificationService(pdfReceiptParser, fiscalReceiptVerifier);
     }
 
     @Test
@@ -52,18 +49,15 @@ class ReceiptVerificationServiceTest {
         VerifyReceiptResponse response = service.verify(command);
 
         assertThat(response).isSameAs(expected);
-        verify(transferReceiptVerifier, never()).verify(any(), any());
     }
 
     @Test
-    void routesToTransferWhenNoQr() {
+    void returnsUnreadableWhenNoQr() {
         when(pdfReceiptParser.parse(any())).thenThrow(new ReceiptParseException("no QR"));
-        VerifyReceiptResponse expected = VerifyReceiptResponse.builder(VerificationStatus.VALID).build();
-        when(transferReceiptVerifier.verify(any(), eq(command))).thenReturn(expected);
 
         VerifyReceiptResponse response = service.verify(command);
 
-        assertThat(response).isSameAs(expected);
+        assertThat(response.status()).isEqualTo(VerificationStatus.UNREADABLE_PDF);
         verify(fiscalReceiptVerifier, never()).verify(any(), any());
     }
 }

@@ -45,18 +45,7 @@ kaspi:
     retry-attempts: 1
     retry-delay: 1s
 
-# Claude vision API, used to OCR-extract image-only P2P transfer receipts
-# (these have no QR code and no text layer, so Kaspi cannot verify them online).
-claude:
-  # Defaults to the ANTHROPIC_API_KEY environment variable when blank.
-  api-key: ${ANTHROPIC_API_KEY:}
-  model: ${CLAUDE_MODEL:claude-opus-4-8}
-  max-tokens: 1024
-
 app:
-  security:
-    # Comma-separated list of accepted X-API-Key values for OUR endpoints.
-    api-keys: ${APP_API_KEYS:local-dev-key}
   validation:
     default-price: 1000
     default-max-age-days: 14
@@ -64,20 +53,6 @@ app:
     max-file-size-bytes: 5242880
     # Timeout for downloading a PDF when a URL is supplied.
     url-download-timeout: 10s
-  transfer:
-    # Accepted recipient account name(s) on P2P transfer receipts (the money must
-    # have been sent to one of these). Empty = skip the recipient-name check.
-    account-names: ${TRANSFER_ACCOUNT_NAMES:}
-    # Reject transfer receipts that fail tamper heuristics (metadata/structure checks).
-    reject-on-tamper-suspicion: true
-    stub:
-      # Set to true to bypass the Claude API. The values below are returned for every
-      # transfer receipt. Set recipient-name to match your TRANSFER_ACCOUNT_NAMES.
-      enabled: ${APP_TRANSFER_STUB_ENABLED:false}
-      check-number: "STUB-001"
-      amount: 1000
-      recipient-name: ""
-      sender-name: "Test Sender"
   retry:
     # Advertised to clients on transient Kaspi failures (seconds).
     retry-after-seconds: 5

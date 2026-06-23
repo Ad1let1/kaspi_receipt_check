@@ -42,7 +42,8 @@ class FiscalReceiptVerifierTest {
     }
 
     private ParsedReceipt parsed(BigDecimal pdfAmount) {
-        return new ParsedReceipt(CHECK, "2024-04-02 19:19:38", LocalDateTime.now().minusDays(1), pdfAmount);
+        return new ParsedReceipt(CHECK, "/web?extTranId=" + CHECK + "&sale_date=2024-04-02+19%3A19%3A38",
+                LocalDateTime.now().minusDays(1), pdfAmount);
     }
 
     private KaspiReceiptData kaspi(BigDecimal amount, String iin) {

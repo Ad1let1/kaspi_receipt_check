@@ -43,6 +43,12 @@ public class KaspiReceiptResponseParser {
     private static final Pattern HTML_METHOD =
             Pattern.compile("Kaspi\\s+(?:Gold|Red|Pay|QR)", Pattern.CASE_INSENSITIVE);
 
+    // Nuxt SSR data: keys in the receipt data object that reference other indices.
+    private static final Set<String> NUXT_AMOUNT_KEYS = Set.of("amount");
+    private static final Set<String> NUXT_TITLE_KEYS  = Set.of("title");
+    private static final Set<String> NUXT_IIN_KEYS    = Set.of("organization_idn", "bin");
+    private static final Set<String> NUXT_METHOD_KEYS = Set.of("pseudo_pan", "sale_type");
+
     private final ObjectMapper objectMapper;
 
     public KaspiReceiptResponseParser(ObjectMapper objectMapper) {
@@ -81,13 +87,82 @@ public class KaspiReceiptResponseParser {
     }
 
     private KaspiReceiptData parseHtml(String checkNumber, String body) {
+        // Try the Nuxt SSR data format first (Kaspi's current SPA renders data into __NUXT_DATA__).
+        try {
+            org.jsoup.nodes.Document doc = Jsoup.parse(body);
+            org.jsoup.nodes.Element nuxtScript = doc.selectFirst("script#__NUXT_DATA__");
+            if (nuxtScript != null) {
+                KaspiReceiptData nuxtData = parseNuxtData(checkNumber, nuxtScript.data());
+                if (nuxtData != null && nuxtData.amount() != null) {
+                    return nuxtData;
+                }
+            }
+        } catch (Exception ex) {
+            log.debug("Nuxt data parse failed for {}: {}", checkNumber, ex.getMessage());
+        }
+        // Fallback: plain-text scraping for older HTML responses.
         String text = Jsoup.parse(body).text();
         BigDecimal amount = firstMatch(HTML_AMOUNT, text).map(Amounts::normalize).orElse(null);
         String iin = firstMatch(HTML_IIN, text).orElse(null);
         String method = firstWholeMatch(HTML_METHOD, text).orElse(null);
-        // Seller name has no reliable label in plain text; left null for HTML responses
-        // until calibrated against a real page (IIN-based validation does not need it).
         return new KaspiReceiptData(checkNumber, amount, null, iin, method, null);
+    }
+
+    /**
+     * Parses Kaspi's Nuxt dehydrated state — a flat JSON array where object fields are integer
+     * indices (references) into the same array.  Resolves "amount", "title", and IIN fields.
+     */
+    private KaspiReceiptData parseNuxtData(String checkNumber, String json) throws Exception {
+        JsonNode array = objectMapper.readTree(json);
+        if (!array.isArray()) return null;
+
+        // Find the receipt-data object: the one that has both "amount" and "title" keys.
+        JsonNode receiptObj = null;
+        for (JsonNode node : array) {
+            if (node.isObject() && node.has("amount") && node.has("title")) {
+                receiptObj = node;
+                break;
+            }
+        }
+        if (receiptObj == null) return null;
+
+        BigDecimal amount = resolveIndex(array, receiptObj, "amount")
+                .map(Amounts::normalize).orElse(null);
+        String sellerName = resolveIndex(array, receiptObj, "title").orElse(null);
+
+        // IIN/BIN: look for "organization_idn" first (direct IIN), else scan array for 12-digit number.
+        String iin = resolveIndex(array, receiptObj, "organization_idn")
+                .filter(v -> v.matches("\\d{12}"))
+                .orElseGet(() -> {
+                    for (JsonNode n : array) {
+                        if (n.isTextual()) {
+                            Matcher m = HTML_IIN.matcher(n.asText());
+                            if (m.find()) return m.group(1);
+                        }
+                    }
+                    return null;
+                });
+
+        // Payment method: scan array for "с Kaspi Gold/Red/Pay" pattern.
+        String method = null;
+        for (JsonNode n : array) {
+            if (n.isTextual()) {
+                Matcher m = HTML_METHOD.matcher(n.asText());
+                if (m.find()) { method = m.group(); break; }
+            }
+        }
+        // Strip leading "с " if present ("с Kaspi Gold" → "Kaspi Gold")
+        if (method != null && method.startsWith("с ")) method = method.substring(2);
+
+        return new KaspiReceiptData(checkNumber, amount, sellerName, iin, method, null);
+    }
+
+    private java.util.Optional<String> resolveIndex(JsonNode array, JsonNode obj, String key) {
+        JsonNode ref = obj.get(key);
+        if (ref == null || !ref.isInt()) return java.util.Optional.empty();
+        JsonNode value = array.get(ref.asInt());
+        if (value == null || value.isNull()) return java.util.Optional.empty();
+        return java.util.Optional.of(value.asText());
     }
 
     /** Recursively finds the first field whose (lower-cased) name is in {@code keys}. */

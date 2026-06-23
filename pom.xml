@@ -22,7 +22,6 @@
         <pdfbox.version>3.0.3</pdfbox.version>
         <zxing.version>3.5.3</zxing.version>
         <jsoup.version>1.18.1</jsoup.version>
-        <anthropic.version>2.34.0</anthropic.version>
         <mockwebserver.version>4.12.0</mockwebserver.version>
     </properties>
 
@@ -90,13 +89,6 @@
             <groupId>org.jsoup</groupId>
             <artifactId>jsoup</artifactId>
             <version>${jsoup.version}</version>
-        </dependency>
-
-        <!-- Claude vision API for OCR extraction of image-only transfer receipts -->
-        <dependency>
-            <groupId>com.anthropic</groupId>
-            <artifactId>anthropic-java</artifactId>
-            <version>${anthropic.version}</version>
         </dependency>
 
         <!-- Generates metadata for @ConfigurationProperties (IDE hints only) -->

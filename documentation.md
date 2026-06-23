@@ -2,7 +2,7 @@
 
 This guide is for people who are **completely new** to this project (and maybe new to Java
 projects in general). It walks you through installing the tools, running the service, and
-testing it — step by step. Copy/paste the commands as you go.
+testing it — step by step.
 
 If you only want a quick technical summary, read `README.md` instead. If you are an AI agent,
 read `CLAUDE.md`.
@@ -11,26 +11,24 @@ read `CLAUDE.md`.
 
 ## 1. What does this project do?
 
-It checks **Kaspi Bank receipts** (the PDF you get after a payment or a money transfer) and
-tells you whether they are valid, how much was paid, who sent it, and when — and it remembers
-which receipts have already been used (so the same receipt can't be counted twice).
+It checks **Kaspi Bank fiscal receipts** (the PDF you get after a payment at a shop or
+terminal) and tells you whether they are valid, how much was paid, who the seller is, and
+when — and it remembers which receipts have already been used so the same receipt cannot be
+counted twice.
 
-It understands two kinds of Kaspi receipt:
+It only works with **fiscal receipts that have a QR code**. The service scans the QR, calls
+Kaspi's own verification service to confirm the details, then runs anti-fraud rules.
 
-1. **Payment / fiscal receipts** — these have a **QR code**. The service reads the QR and asks
-   Kaspi to confirm the details.
-2. **Transfer receipts** (money sent person-to-person via Kaspi Gold) — these are just a
-   picture with **no QR code**. The service uses **Claude AI (vision)** to read the picture and
-   extract the details, then runs anti-fraud checks.
+You talk to the service over HTTP. You send it a PDF, it sends back a JSON answer.
 
-You talk to the service over HTTP (a small web API). You send it a PDF, it sends back a JSON
-answer.
+> **P2P transfer receipts** (person-to-person Kaspi Gold transfers) are not supported — they
+> have no QR code and no online verification exists for them.
 
 ---
 
 ## 2. Install the tools you need
 
-You need four things. On a Mac, the easiest way is [Homebrew](https://brew.sh).
+You need three things. On a Mac, the easiest way is [Homebrew](https://brew.sh).
 
 ### a) Java 17 (required — see the warning)
 
@@ -50,9 +48,9 @@ If it does not say `17`, install Java 17. Two options:
 
 ```bash
 mkdir -p ~/jdks && cd ~/jdks
-curl -sL -o jdk17.tar.gz "https://api.adoptium.net/v3/binary/latest/17/ga/mac/$(uname -m | sed s/x86_64/x64/ )/jdk/hotspot/normal/eclipse?project=jdk"
+curl -sL -o jdk17.tar.gz "https://api.adoptium.net/v3/binary/latest/17/ga/mac/$(uname -m | sed s/x86_64/x64/)/jdk/hotspot/normal/eclipse?project=jdk"
 tar -xzf jdk17.tar.gz
-ls            # note the folder name, e.g. jdk-17.0.19+10
+ls    # note the folder name, e.g. jdk-17.0.19+10
 ```
 
 You will use it by setting `JAVA_HOME` (see step 4). For example:
@@ -82,14 +80,6 @@ Install **Docker Desktop** from <https://www.docker.com/products/docker-desktop/
 ```bash
 docker --version
 ```
-
-### d) A Claude API key (only needed for transfer receipts)
-
-The transfer-receipt feature uses Claude AI. Get an API key from
-<https://console.anthropic.com> (Settings → API Keys). It looks like `sk-ant-...`.
-
-> You can run and test the **payment/fiscal** path and all the unit tests **without** a key.
-> You only need the key to actually process a real **transfer** receipt.
 
 ---
 
@@ -122,7 +112,7 @@ java -version    # should now say 17
 
 ## 5. Run the automated tests (easiest way to confirm it works)
 
-This needs **no database** and **no API key** — a great first check that everything is set up.
+This needs **no database** and **no API keys** — a great first check that everything is set up.
 
 ```bash
 mvn clean test
@@ -134,7 +124,7 @@ You should see a lot of output ending with:
 BUILD SUCCESS
 ```
 
-and a line like `Tests run: 72, Failures: 0, Errors: 0`.
+and a line like `Tests run: 57, Failures: 0, Errors: 0`.
 
 If you see `BUILD FAILURE`, jump to **Troubleshooting** at the bottom.
 
@@ -162,21 +152,12 @@ docker compose up -d db
 
 (The first time, Docker downloads PostgreSQL — this can take a minute.)
 
-**Step 2 — start the service.** Pick API keys and (optionally) your Claude key and account name:
+**Step 2 — start the service:**
 
 ```bash
 export JAVA_HOME=~/jdks/jdk-17.0.19+10/Contents/Home
-
-APP_API_KEYS=my-secret-key \
-ANTHROPIC_API_KEY=sk-ant-your-key \
-TRANSFER_ACCOUNT_NAMES="Your Name" \
 mvn spring-boot:run
 ```
-
-- `APP_API_KEYS` — a password you make up; callers must send it in the `X-API-Key` header.
-- `ANTHROPIC_API_KEY` — your Claude key (omit it if you only test payment receipts).
-- `TRANSFER_ACCOUNT_NAMES` — the name money should be transferred **to** (yours). The service
-  rejects transfers sent to anyone else. Omit it to skip this check.
 
 When you see `Started ReceiptCheckApplication`, it's running. Leave this terminal open.
 
@@ -187,29 +168,31 @@ curl http://localhost:8080/actuator/health
 # {"status":"UP"}
 ```
 
-**To stop:** press `Ctrl+C` in the service terminal, then `docker compose down` to stop the
-database.
+**To stop:** press `Ctrl+C` in the service terminal, then `docker compose down` to stop the database.
 
 ---
 
 ## 7. Test it with a real receipt
 
-Open a **new** terminal (leave the service running). Put a receipt PDF somewhere you can reach,
-e.g. `~/Desktop/receipt.pdf`.
+### Option A — Web interface (easiest)
 
-### Upload a receipt file
+Open **http://localhost:8080** in your browser. You will see a form:
+1. Drag and drop your PDF receipt (or click to choose a file)
+2. Enter a **User ID** (any value, e.g. `user-1`)
+3. Optionally enter the expected **amount** in tenge
+4. The result appears automatically
+
+### Option B — curl from the terminal
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/receipts/verify \
-  -H "X-API-Key: my-secret-key" \
-  -F "file=@/Users/you/Desktop/receipt.pdf" \
+  -F "file=@/path/to/receipt.pdf" \
   -F "userId=customer-1" \
   -F "price=1000"
 ```
 
-- `file` — the path to your PDF (the `@` is required).
-- `userId` — any identifier for the customer/payer.
-- `price` — the minimum amount you expect, in tenge.
+Replace `/path/to/receipt.pdf` with the actual path to your PDF. `price` is the minimum
+amount you expect (default 1000 ₸).
 
 ### What the answer means
 
@@ -222,29 +205,23 @@ You get back JSON with a `status`. The important ones:
 | `BALANCE_TOPPED_UP` | Partial payment — `due` tells you how much is still owed. |
 | `REJECTED_UNDERPAY` / `REJECTED_OVERPAY` | Amount too low / too high. |
 | `REJECTED_TOO_OLD` | Receipt older than allowed (default 14 days). |
-| `REJECTED_RECIPIENT_MISMATCH` | (Transfers) money wasn't sent to your account name. |
-| `REJECTED_TAMPER_SUSPECTED` | (Transfers) the PDF looks edited/suspicious. |
+| `REJECTED_IIN_MISMATCH` / `REJECTED_SELLER_MISMATCH` | Wrong seller. |
 | `RECEIPT_NOT_FOUND` | Kaspi has no record of this receipt. |
-| `UNREADABLE_PDF` | Couldn't read the receipt. |
-| `TRANSIENT_KASPI_ERROR` / `TRANSIENT_EXTRACTION_ERROR` | Temporary problem — wait a few seconds and try again. |
+| `UNREADABLE_PDF` | No QR code found — only fiscal receipts (from shops/terminals) are supported. |
+| `TRANSIENT_KASPI_ERROR` | Temporary problem — wait a few seconds and try again. |
 
-**Try sending the same receipt twice:** the first time you should get `VALID`, the second time
+**Try sending the same receipt twice:** the first time you get `VALID`, the second time
 `DUPLICATE`. That proves the "can't reuse a receipt" protection works.
 
 ### Optional parameters
 
-Add any of these `-F "name=value"` fields:
+Add any of these `-F "name=value"` fields when using curl:
 
-- `iin=123456789012` — the seller's 12-digit IIN/BIN (most reliable check for payment receipts).
-- `sellerName=ИП ALIBEKOV` — seller name (used if you don't pass `iin`).
-- `maxAgeDays=30` — how old a receipt may be.
+- `iin=123456789012` — the seller's 12-digit IIN/BIN (most reliable check).
+- `sellerName=ИП ALIBEK` — seller name (used if you don't pass `iin`).
+- `maxAgeDays=30` — how old a receipt may be (default 14).
 - `maxOverpay=500` — how much over `price` is allowed.
 - `useBalance=false` — turn off partial-payment accumulation.
-
-### Forgot the API key?
-
-If you call without `-H "X-API-Key: my-secret-key"` you'll get **401 Unauthorized** — that's
-expected; add the header.
 
 ---
 
@@ -263,10 +240,14 @@ docker compose up -d db      # start
 docker compose down          # stop
 
 # run the service
-APP_API_KEYS=my-secret-key mvn spring-boot:run
+mvn spring-boot:run
 
 # health check
 curl http://localhost:8080/actuator/health
+
+# send a receipt
+curl -X POST http://localhost:8080/api/v1/receipts/verify \
+  -F "file=@receipt.pdf" -F "userId=user-1"
 ```
 
 ---
@@ -275,20 +256,20 @@ curl http://localhost:8080/actuator/health
 
 | Problem | Fix |
 |---|---|
-| `BUILD FAILURE` mentioning `class file major version` or Mockito/ByteBuddy | You're building with a Java newer than 17. Set `JAVA_HOME` to a Java 17 (step 4), then re-run. |
-| `mvn: command not found` | Install Maven (`brew install maven`). |
+| `BUILD FAILURE` mentioning `class file major version` or Mockito/ByteBuddy | You're building with a Java newer than 17. Set `JAVA_HOME` to Java 17 (step 4), then re-run. |
+| `mvn: command not found` | Install Maven: `brew install maven`. |
 | `Cannot connect` / database errors when starting the service | Start the database first: `docker compose up -d db`. Make sure Docker Desktop is running. |
-| `Port 8080 ... already in use` | Something else uses 8080. Run with another port: `SERVER_PORT=8090 mvn spring-boot:run`. |
-| Transfer receipt returns `TRANSIENT_EXTRACTION_ERROR` | Check `ANTHROPIC_API_KEY` is set and valid, and that you have internet. |
-| `401 Unauthorized` | Add the header `-H "X-API-Key: my-secret-key"` (matching your `APP_API_KEYS`). |
-| First Docker / first Maven command is very slow | Normal — it's downloading. It's fast afterwards. |
+| `Port 5432 ... already in use` | Another PostgreSQL is running locally. It's fine — the app will connect to it. If it fails with "role postgres does not exist", run: `psql -U $(whoami) -c "CREATE ROLE postgres WITH SUPERUSER LOGIN PASSWORD 'postgres';"` and `psql -U postgres -c "CREATE DATABASE kaspi_receipt;"` |
+| `Port 8080 ... already in use` | Something else uses 8080. Run with: `SERVER_PORT=8090 mvn spring-boot:run`. |
+| `UNREADABLE_PDF` for your receipt | The receipt has no QR code. Only fiscal receipts (from shops/terminals) are supported — not P2P transfers. |
+| First Docker / first Maven command is very slow | Normal — it's downloading dependencies. It's fast afterwards. |
 
 ---
 
 ## 10. Where to look next
 
 - `README.md` — concise technical overview and the full API/config reference.
-- `CLAUDE.md` — architecture map (the 5 classes that explain the system) and build gotchas.
+- `CLAUDE.md` — architecture map and build gotchas (for developers and AI agents).
 - `src/main/java/kz/receiptcheck/` — the source code, grouped by `web/`, `service/`, `client/`,
-  `parser/`, `domain/`, `repository/`, `config/`, `security/`.
+  `parser/`, `domain/`, `repository/`, `config/`.
 - `src/test/java/kz/receiptcheck/` — the tests (good examples of how each piece behaves).

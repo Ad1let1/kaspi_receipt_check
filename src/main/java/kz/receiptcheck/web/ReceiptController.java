@@ -19,9 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Receipt verification endpoint. The same logical operation is exposed for both a multipart
- * upload (PDF as a part) and a JSON body (PDF by URL or base64). All requests require a
- * valid {@code X-API-Key} header (enforced by the security filter).
+ * Receipt verification endpoint. Exposed for both a multipart upload (PDF as a part)
+ * and a JSON body (PDF by URL or base64).
  */
 @RestController
 @RequestMapping("/api/v1/receipts")

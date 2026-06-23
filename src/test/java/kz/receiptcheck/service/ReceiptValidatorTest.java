@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
 import kz.receiptcheck.client.KaspiReceiptData;
 import kz.receiptcheck.web.dto.VerificationStatus;
 import org.junit.jupiter.api.Test;
@@ -102,25 +101,4 @@ class ReceiptValidatorTest {
                 new BigDecimal("1000"), null)).isFalse();
     }
 
-    @Test
-    void recipientMatchPassesCaseInsensitively() {
-        assertThat(validator.checkRecipient("Чамсия Р.", List.of("чамсия р."))).isEmpty();
-    }
-
-    @Test
-    void recipientMismatchRejected() {
-        assertThat(validator.checkRecipient("Кто-то Другой", List.of("Чамсия Р.")))
-                .contains(VerificationStatus.REJECTED_RECIPIENT_MISMATCH);
-    }
-
-    @Test
-    void recipientCheckSkippedWhenNoAccountsConfigured() {
-        assertThat(validator.checkRecipient("Кто угодно", List.of())).isEmpty();
-    }
-
-    @Test
-    void missingRecipientRejectedWhenAccountsConfigured() {
-        assertThat(validator.checkRecipient(null, List.of("Чамсия Р.")))
-                .contains(VerificationStatus.REJECTED_RECIPIENT_MISMATCH);
-    }
 }

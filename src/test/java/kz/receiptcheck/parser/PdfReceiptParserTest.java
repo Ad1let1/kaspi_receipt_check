@@ -15,28 +15,39 @@ class PdfReceiptParserTest {
     private final PdfReceiptParser parser = new PdfReceiptParser();
 
     @Test
-    void extractsExtTranIdAndSaleDateFromTextLayer() throws Exception {
-        // Standard-14 fonts cannot render Cyrillic/tenge glyphs, so the synthetic PDF uses
-        // ASCII only. The PDF amount cross-check (which keys on the tenge symbol) is covered
-        // separately in ReceiptValidatorTest / ReceiptVerificationServiceTest.
+    void extractsCheckNumberAndPathFromTextLayer() throws Exception {
         byte[] pdf = TestPdfFactory.withTextUrl(URL, "Receipt total: 1000.50 KZT");
 
         ParsedReceipt result = parser.parse(pdf);
 
-        assertThat(result.extTranId()).isEqualTo("KKM2031681");
-        assertThat(result.rawSaleDate()).isEqualTo("2024-04-02 19:19:38.061000");
+        assertThat(result.checkNumber()).isEqualTo("KKM2031681");
+        assertThat(result.kaspiPath()).startsWith("/web?extTranId=KKM2031681");
+        assertThat(result.kaspiPath()).contains("sale_date=");
         assertThat(result.saleDateTime()).isNotNull();
         assertThat(result.saleDateTime().getYear()).isEqualTo(2024);
     }
 
     @Test
-    void extractsExtTranIdFromQrCode() throws Exception {
+    void extractsCheckNumberFromQrCode() throws Exception {
         byte[] pdf = TestPdfFactory.withQrCode(URL);
 
         ParsedReceipt result = parser.parse(pdf);
 
-        assertThat(result.extTranId()).isEqualTo("KKM2031681");
-        assertThat(result.rawSaleDate()).isEqualTo("2024-04-02 19:19:38.061000");
+        assertThat(result.checkNumber()).isEqualTo("KKM2031681");
+        assertThat(result.kaspiPath()).startsWith("/web?extTranId=KKM2031681");
+    }
+
+    @Test
+    void extractsCheckNumberFromNewFiscalUrlFormat() throws Exception {
+        String newUrl = "https://receipt.kaspi.kz/web/fiscal?i=728391554507&f=600704526932&s=10.0&t=2026-06-22%2014%3A17%3A36.938853";
+        byte[] pdf = TestPdfFactory.withQrCode(newUrl);
+
+        ParsedReceipt result = parser.parse(pdf);
+
+        assertThat(result.checkNumber()).isEqualTo("728391554507");
+        assertThat(result.kaspiPath()).startsWith("/web/fiscal?i=728391554507");
+        assertThat(result.saleDateTime()).isNotNull();
+        assertThat(result.saleDateTime().getYear()).isEqualTo(2026);
     }
 
     @Test

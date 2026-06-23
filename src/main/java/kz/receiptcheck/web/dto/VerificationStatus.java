@@ -17,13 +17,9 @@ public enum VerificationStatus {
     REJECTED_IIN_MISMATCH("ИИН/БИН не совпадает.", false),
     REJECTED_SELLER_MISMATCH("Чек не принадлежит указанному продавцу.", false),
     REJECTED_AMOUNT_MISMATCH("Сумма чека не совпадает с данными из Kaspi.", false),
-    REJECTED_RECIPIENT_MISMATCH("Получатель перевода не совпадает с вашим счётом.", false),
-    REJECTED_TAMPER_SUSPECTED("Чек не прошёл проверку на подлинность.", false),
-
     RECEIPT_NOT_FOUND("Чек не найден в системе Kaspi.", false),
     UNREADABLE_PDF("Не удалось распознать чек.", false),
-    TRANSIENT_KASPI_ERROR("Нет связи с Kaspi. Попробуйте позже.", false),
-    TRANSIENT_EXTRACTION_ERROR("Не удалось обработать чек. Попробуйте позже.", false);
+    TRANSIENT_KASPI_ERROR("Нет связи с Kaspi. Попробуйте позже.", false);
 
     private final String defaultMessage;
     private final boolean persisted;

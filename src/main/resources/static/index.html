@@ -278,11 +278,6 @@
       <input type="text" id="sellerName" placeholder="ТОО Название">
     </div>
   </div>
-
-  <div class="field">
-    <label>API Key <span class="req">*</span></label>
-    <input type="password" id="apiKey" placeholder="local-dev-key" value="local-dev-key">
-  </div>
 </div>
 
 <!-- Spinner -->
@@ -338,14 +333,12 @@
   }
 
   async function submitReceipt(file) {
-    const userId    = document.getElementById('userId').value.trim();
-    const price     = document.getElementById('price').value.trim();
-    const iin       = document.getElementById('iin').value.trim();
+    const userId     = document.getElementById('userId').value.trim();
+    const price      = document.getElementById('price').value.trim();
+    const iin        = document.getElementById('iin').value.trim();
     const sellerName = document.getElementById('sellerName').value.trim();
-    const apiKey    = document.getElementById('apiKey').value.trim();
 
     if (!userId) { alert('Укажите User ID'); return; }
-    if (!apiKey) { alert('Укажите API Key'); return; }
 
     resultEl.style.display = 'none';
     spinner.style.display  = 'block';
@@ -360,7 +353,6 @@
     try {
       const res = await fetch('/api/v1/receipts/verify', {
         method: 'POST',
-        headers: { 'X-API-Key': apiKey },
         body: form
       });
 

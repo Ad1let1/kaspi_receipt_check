@@ -3,20 +3,12 @@ package kz.receiptcheck.service;
 import kz.receiptcheck.exception.ReceiptParseException;
 import kz.receiptcheck.parser.ParsedReceipt;
 import kz.receiptcheck.parser.PdfReceiptParser;
+import kz.receiptcheck.web.dto.VerificationStatus;
 import kz.receiptcheck.web.dto.VerifyReceiptResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-/**
- * Entry point for receipt verification. Routes by document type:
- * <ul>
- *   <li>if the PDF contains a Kaspi verification QR/URL it is a <b>fiscal</b> receipt - verified
- *       online against Kaspi ({@link FiscalReceiptVerifier});</li>
- *   <li>otherwise it is treated as an image-only <b>transfer</b> receipt - OCR-extracted and
- *       checked best-effort ({@link TransferReceiptVerifier}).</li>
- * </ul>
- */
 @Service
 public class ReceiptVerificationService {
 
@@ -24,14 +16,11 @@ public class ReceiptVerificationService {
 
     private final PdfReceiptParser pdfReceiptParser;
     private final FiscalReceiptVerifier fiscalReceiptVerifier;
-    private final TransferReceiptVerifier transferReceiptVerifier;
 
     public ReceiptVerificationService(PdfReceiptParser pdfReceiptParser,
-                                      FiscalReceiptVerifier fiscalReceiptVerifier,
-                                      TransferReceiptVerifier transferReceiptVerifier) {
+                                      FiscalReceiptVerifier fiscalReceiptVerifier) {
         this.pdfReceiptParser = pdfReceiptParser;
         this.fiscalReceiptVerifier = fiscalReceiptVerifier;
-        this.transferReceiptVerifier = transferReceiptVerifier;
     }
 
     public VerifyReceiptResponse verify(VerifyReceiptCommand command) {
@@ -39,8 +28,8 @@ public class ReceiptVerificationService {
         try {
             parsed = pdfReceiptParser.parse(command.pdfBytes());
         } catch (ReceiptParseException ex) {
-            log.debug("No Kaspi QR found, routing to transfer-receipt path: {}", ex.getMessage());
-            return transferReceiptVerifier.verify(command.pdfBytes(), command);
+            log.debug("No Kaspi QR found in uploaded PDF: {}", ex.getMessage());
+            return VerifyReceiptResponse.builder(VerificationStatus.UNREADABLE_PDF).build();
         }
         return fiscalReceiptVerifier.verify(parsed, command);
     }

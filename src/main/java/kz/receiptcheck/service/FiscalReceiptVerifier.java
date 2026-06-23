@@ -37,15 +37,15 @@ public class FiscalReceiptVerifier {
     public VerifyReceiptResponse verify(ParsedReceipt parsed, VerifyReceiptCommand command) {
         KaspiReceiptData kaspi;
         try {
-            kaspi = kaspiReceiptClient.fetch(parsed.extTranId(), parsed.rawSaleDate());
+            kaspi = kaspiReceiptClient.fetch(parsed.checkNumber(), parsed.kaspiPath());
         } catch (KaspiTransientException ex) {
             return VerifyReceiptResponse.builder(VerificationStatus.TRANSIENT_KASPI_ERROR)
-                    .checkNumber(parsed.extTranId())
+                    .checkNumber(parsed.checkNumber())
                     .retryAfter(retryAfterSeconds)
                     .build();
         } catch (KaspiReceiptNotFoundException ex) {
             return VerifyReceiptResponse.builder(VerificationStatus.RECEIPT_NOT_FOUND)
-                    .checkNumber(parsed.extTranId())
+                    .checkNumber(parsed.checkNumber())
                     .build();
         }
 

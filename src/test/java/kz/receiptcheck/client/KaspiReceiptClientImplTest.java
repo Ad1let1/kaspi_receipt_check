@@ -41,19 +41,20 @@ class KaspiReceiptClientImplTest {
         server.shutdown();
     }
 
+    private static final String PATH = "/web/fiscal?i=728391554507&f=600704526932&s=10.0&t=2026-06-22+14%3A17%3A36";
+
     @Test
     void fetchesAndParsesSuccessfulResponse() throws InterruptedException {
         server.enqueue(new MockResponse()
                 .setHeader("Content-Type", "application/json")
                 .setBody("{\"amount\":1000.50,\"title\":\"ИП АЛИБЕКОВ\",\"iinBin\":\"123456789012\"}"));
 
-        KaspiReceiptData data = client.fetch("KKM1", "2024-04-02 19:19:38");
+        KaspiReceiptData data = client.fetch("KKM1", PATH);
 
         assertThat(data.amount()).isEqualByComparingTo("1000.50");
         assertThat(data.iinBin()).isEqualTo("123456789012");
         RecordedRequest request = server.takeRequest();
-        assertThat(request.getPath()).contains("/web?extTranId=KKM1");
-        assertThat(request.getPath()).contains("sale_date=");
+        assertThat(request.getPath()).isEqualTo(PATH);
     }
 
     @Test
@@ -63,7 +64,7 @@ class KaspiReceiptClientImplTest {
                 .setHeader("Content-Type", "application/json")
                 .setBody("{\"amount\":500}"));
 
-        KaspiReceiptData data = client.fetch("KKM1", "2024-04-02 19:19:38");
+        KaspiReceiptData data = client.fetch("KKM1", PATH);
 
         assertThat(data.amount()).isEqualByComparingTo("500");
         assertThat(server.getRequestCount()).isEqualTo(2);
@@ -74,7 +75,7 @@ class KaspiReceiptClientImplTest {
         server.enqueue(new MockResponse().setResponseCode(500));
         server.enqueue(new MockResponse().setResponseCode(500));
 
-        assertThatThrownBy(() -> client.fetch("KKM1", "2024-04-02 19:19:38"))
+        assertThatThrownBy(() -> client.fetch("KKM1", PATH))
                 .isInstanceOf(KaspiTransientException.class);
     }
 
@@ -82,7 +83,7 @@ class KaspiReceiptClientImplTest {
     void throwsNotFoundOnClientError() {
         server.enqueue(new MockResponse().setResponseCode(404));
 
-        assertThatThrownBy(() -> client.fetch("KKM1", "2024-04-02 19:19:38"))
+        assertThatThrownBy(() -> client.fetch("KKM1", PATH))
                 .isInstanceOf(KaspiReceiptNotFoundException.class);
     }
 
@@ -93,7 +94,7 @@ class KaspiReceiptClientImplTest {
                 .setBody("{\"amount\":500}")
                 .setBodyDelay(2, java.util.concurrent.TimeUnit.SECONDS));
 
-        assertThatThrownBy(() -> client.fetch("KKM1", "2024-04-02 19:19:38"))
+        assertThatThrownBy(() -> client.fetch("KKM1", PATH))
                 .isInstanceOf(KaspiTransientException.class);
     }
 }
