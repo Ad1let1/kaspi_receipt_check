@@ -4,13 +4,12 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * Source-agnostic input to {@link PaymentRegistrationService} - the common shape produced by
- * both the fiscal (QR) and transfer (OCR) paths once their own checks have passed.
+ * Input to {@link PaymentRegistrationService} produced after receipt verification passes.
  *
- * @param checkNumber   unique receipt identifier (extTranId or transfer receipt number)
+ * @param checkNumber   unique receipt identifier (extTranId)
  * @param amount        authoritative amount in tenge
- * @param companyName   seller name (fiscal) or recipient name (transfer)
- * @param iinBin        seller IIN/BIN, or {@code null} for transfers
+ * @param companyName   seller name
+ * @param iinBin        seller IIN/BIN, may be {@code null}
  * @param paymentMethod e.g. "Kaspi Gold"
  * @param saleDateTime  receipt date (Almaty local), or {@code null} if unknown
  * @param userId        caller-supplied user identifier

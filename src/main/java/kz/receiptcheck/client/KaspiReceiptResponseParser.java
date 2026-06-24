@@ -43,12 +43,6 @@ public class KaspiReceiptResponseParser {
     private static final Pattern HTML_METHOD =
             Pattern.compile("Kaspi\\s+(?:Gold|Red|Pay|QR)", Pattern.CASE_INSENSITIVE);
 
-    // Nuxt SSR data: keys in the receipt data object that reference other indices.
-    private static final Set<String> NUXT_AMOUNT_KEYS = Set.of("amount");
-    private static final Set<String> NUXT_TITLE_KEYS  = Set.of("title");
-    private static final Set<String> NUXT_IIN_KEYS    = Set.of("organization_idn", "bin");
-    private static final Set<String> NUXT_METHOD_KEYS = Set.of("pseudo_pan", "sale_type");
-
     private final ObjectMapper objectMapper;
 
     public KaspiReceiptResponseParser(ObjectMapper objectMapper) {

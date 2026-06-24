@@ -19,14 +19,6 @@ public final class KaspiDateTimes {
             .optionalEnd()
             .toFormatter();
 
-    /** Human-readable date printed on transfer receipts, e.g. {@code 17.06.2026 10:21}. */
-    private static final DateTimeFormatter TRANSFER_DATE = new DateTimeFormatterBuilder()
-            .appendPattern("dd.MM.yyyy HH:mm")
-            .optionalStart()
-            .appendPattern(":ss")
-            .optionalEnd()
-            .toFormatter();
-
     private KaspiDateTimes() {
     }
 
@@ -40,18 +32,6 @@ public final class KaspiDateTimes {
             return LocalDateTime.parse(normalized, SALE_DATE);
         } catch (RuntimeException ex) {
             return null;
-        }
-    }
-
-    /** Parses a transfer-receipt date ({@code dd.MM.yyyy HH:mm}), returning {@code null} on mismatch. */
-    public static LocalDateTime parseTransferDateOrNull(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        try {
-            return LocalDateTime.parse(value.trim(), TRANSFER_DATE);
-        } catch (RuntimeException ex) {
-            return parseOrNull(value);
         }
     }
 }

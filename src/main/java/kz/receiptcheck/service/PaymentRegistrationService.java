@@ -1,11 +1,14 @@
 package kz.receiptcheck.service;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import kz.receiptcheck.domain.ReceiptEntity;
+import kz.receiptcheck.domain.UserBalanceEntity;
 import kz.receiptcheck.parser.KaspiDateTimes;
 import kz.receiptcheck.repository.ReceiptRepository;
+import kz.receiptcheck.repository.UserBalanceRepository;
 import kz.receiptcheck.web.dto.VerificationStatus;
 import kz.receiptcheck.web.dto.VerifyReceiptResponse;
 import org.slf4j.Logger;
@@ -15,12 +18,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Shared terminal stage for both verification paths: de-duplicate by check number, enforce
- * the receipt age, evaluate the amount against the price (overpay / underpay / balance), and
- * persist accepted receipts.
+ * Terminal stage of the verification pipeline: dedup by check number, enforce receipt age,
+ * evaluate amount against the price (overpay / underpay / balance accumulation), and persist.
  *
- * <p>Persistence rule (from the reference service): only {@code VALID}, {@code BALANCE_TOPPED_UP}
- * and {@code DUPLICATE} register the receipt; every other outcome leaves it re-submittable.
+ * <p>Persistence rule: only {@code VALID}, {@code BALANCE_TOPPED_UP} and {@code DUPLICATE}
+ * write to the receipt table. Every other outcome leaves the receipt re-submittable.
  */
 @Service
 public class PaymentRegistrationService {
@@ -28,15 +30,12 @@ public class PaymentRegistrationService {
     private static final Logger log = LoggerFactory.getLogger(PaymentRegistrationService.class);
 
     private final ReceiptRepository receiptRepository;
-    private final BalanceService balanceService;
-    private final ReceiptValidator validator;
+    private final UserBalanceRepository userBalanceRepository;
 
     public PaymentRegistrationService(ReceiptRepository receiptRepository,
-                                      BalanceService balanceService,
-                                      ReceiptValidator validator) {
+                                      UserBalanceRepository userBalanceRepository) {
         this.receiptRepository = receiptRepository;
-        this.balanceService = balanceService;
-        this.validator = validator;
+        this.userBalanceRepository = userBalanceRepository;
     }
 
     @Transactional
@@ -46,9 +45,8 @@ public class PaymentRegistrationService {
             return duplicateResponse(existing.get());
         }
 
-        Optional<VerificationStatus> tooOld = validator.checkAge(command.saleDateTime(), command.maxAgeDays());
-        if (tooOld.isPresent()) {
-            return rejection(tooOld.get(), command);
+        if (isTooOld(command.saleDateTime(), command.maxAgeDays())) {
+            return rejection(VerificationStatus.REJECTED_TOO_OLD, command);
         }
 
         return evaluateAmount(command);
@@ -59,7 +57,7 @@ public class PaymentRegistrationService {
         BigDecimal price = command.price();
 
         if (amount.compareTo(price) >= 0) {
-            if (validator.exceedsOverpay(amount, price, command.maxOverpay())) {
+            if (exceedsOverpay(amount, price, command.maxOverpay())) {
                 return rejection(VerificationStatus.REJECTED_OVERPAY, command);
             }
             persist(command, VerificationStatus.VALID);
@@ -68,21 +66,39 @@ public class PaymentRegistrationService {
 
         // amount < price
         if (!command.useBalance()) {
-            return rejection(VerificationStatus.REJECTED_UNDERPAY, command).toBuilder()
+            return VerifyReceiptResponse.builder(VerificationStatus.REJECTED_UNDERPAY)
+                    .checkNumber(command.checkNumber())
+                    .amount(amount)
+                    .companyName(command.companyName())
+                    .paymentMethod(command.paymentMethod())
                     .message("Сумма чека должна быть не меньше " + price.toPlainString() + " тенге.")
                     .build();
         }
 
-        BigDecimal newBalance = balanceService.addAndGet(command.userId(), amount);
+        UserBalanceEntity entity = userBalanceRepository.findByUserId(command.userId())
+                .orElseGet(() -> new UserBalanceEntity(command.userId()));
+        BigDecimal newBalance = entity.getBalance().add(amount);
+
         if (newBalance.compareTo(price) >= 0) {
-            balanceService.reset(command.userId());
+            // Bug fix: also check overpay against the accumulated balance, not just per-payment.
+            if (exceedsOverpay(newBalance, price, command.maxOverpay())) {
+                return rejection(VerificationStatus.REJECTED_OVERPAY, command);
+            }
+            entity.reset();
+            userBalanceRepository.save(entity);
             persist(command, VerificationStatus.VALID);
-            return successResponse(command).toBuilder()
+            return VerifyReceiptResponse.builder(VerificationStatus.VALID)
+                    .checkNumber(command.checkNumber())
+                    .amount(amount)
+                    .companyName(command.companyName())
+                    .paymentMethod(command.paymentMethod())
                     .balance(BigDecimal.ZERO)
                     .due(BigDecimal.ZERO)
                     .build();
         }
 
+        entity.add(amount);
+        userBalanceRepository.save(entity);
         persist(command, VerificationStatus.BALANCE_TOPPED_UP);
         return VerifyReceiptResponse.builder(VerificationStatus.BALANCE_TOPPED_UP)
                 .checkNumber(command.checkNumber())
@@ -107,6 +123,16 @@ public class PaymentRegistrationService {
         } catch (DataIntegrityViolationException ex) {
             throw new DuplicateReceiptException(command.checkNumber());
         }
+    }
+
+    private static boolean isTooOld(LocalDateTime saleDateTime, int maxAgeDays) {
+        if (saleDateTime == null) return false;
+        LocalDateTime cutoff = LocalDateTime.now(KaspiDateTimes.KASPI_ZONE).minusDays(maxAgeDays);
+        return saleDateTime.isBefore(cutoff);
+    }
+
+    private static boolean exceedsOverpay(BigDecimal amount, BigDecimal price, BigDecimal maxOverpay) {
+        return maxOverpay != null && amount.compareTo(price.add(maxOverpay)) > 0;
     }
 
     private VerifyReceiptResponse successResponse(RegistrationCommand command) {

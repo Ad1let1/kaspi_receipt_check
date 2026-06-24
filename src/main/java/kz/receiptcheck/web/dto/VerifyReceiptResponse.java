@@ -25,20 +25,6 @@ public record VerifyReceiptResponse(
         return new Builder(status);
     }
 
-    /** Returns a builder pre-populated with this response's values, for small tweaks. */
-    public Builder toBuilder() {
-        return new Builder(status)
-                .message(message)
-                .checkNumber(checkNumber)
-                .amount(amount)
-                .companyName(companyName)
-                .paymentMethod(paymentMethod)
-                .balance(balance)
-                .due(due)
-                .previousUserId(previousUserId)
-                .retryAfter(retryAfter);
-    }
-
     public static final class Builder {
         private final VerificationStatus status;
         private String message;

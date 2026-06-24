@@ -10,7 +10,9 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import kz.receiptcheck.domain.ReceiptEntity;
+import kz.receiptcheck.domain.UserBalanceEntity;
 import kz.receiptcheck.repository.ReceiptRepository;
+import kz.receiptcheck.repository.UserBalanceRepository;
 import kz.receiptcheck.web.dto.VerificationStatus;
 import kz.receiptcheck.web.dto.VerifyReceiptResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +27,7 @@ class PaymentRegistrationServiceTest {
     @Mock
     private ReceiptRepository receiptRepository;
     @Mock
-    private BalanceService balanceService;
+    private UserBalanceRepository userBalanceRepository;
 
     private PaymentRegistrationService service;
 
@@ -33,7 +35,7 @@ class PaymentRegistrationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new PaymentRegistrationService(receiptRepository, balanceService, new ReceiptValidator());
+        service = new PaymentRegistrationService(receiptRepository, userBalanceRepository);
     }
 
     private RegistrationCommand command(BigDecimal amount, BigDecimal price, boolean useBalance,
@@ -90,13 +92,13 @@ class PaymentRegistrationServiceTest {
 
         assertThat(response.status()).isEqualTo(VerificationStatus.REJECTED_UNDERPAY);
         verify(receiptRepository, never()).saveAndFlush(any());
-        verify(balanceService, never()).addAndGet(any(), any());
+        verify(userBalanceRepository, never()).findByUserId(any());
     }
 
     @Test
     void accumulatesPartialPayment() {
         when(receiptRepository.findByCheckNumber(CHECK)).thenReturn(Optional.empty());
-        when(balanceService.addAndGet("u1", new BigDecimal("500"))).thenReturn(new BigDecimal("500"));
+        when(userBalanceRepository.findByUserId("u1")).thenReturn(Optional.empty());
 
         VerifyReceiptResponse response = service.register(
                 command(new BigDecimal("500"), new BigDecimal("1000"), true, null,
@@ -111,7 +113,9 @@ class PaymentRegistrationServiceTest {
     @Test
     void completesWhenBalanceReachesPrice() {
         when(receiptRepository.findByCheckNumber(CHECK)).thenReturn(Optional.empty());
-        when(balanceService.addAndGet("u1", new BigDecimal("600"))).thenReturn(new BigDecimal("1100"));
+        UserBalanceEntity entity = new UserBalanceEntity("u1");
+        entity.add(new BigDecimal("500"));
+        when(userBalanceRepository.findByUserId("u1")).thenReturn(Optional.of(entity));
 
         VerifyReceiptResponse response = service.register(
                 command(new BigDecimal("600"), new BigDecimal("1000"), true, null,
@@ -119,7 +123,8 @@ class PaymentRegistrationServiceTest {
 
         assertThat(response.status()).isEqualTo(VerificationStatus.VALID);
         assertThat(response.due()).isEqualByComparingTo("0");
-        verify(balanceService).reset("u1");
+        assertThat(entity.getBalance()).isEqualByComparingTo("0"); // was reset
+        verify(userBalanceRepository).save(entity);
         verify(receiptRepository).saveAndFlush(any(ReceiptEntity.class));
     }
 
@@ -132,6 +137,25 @@ class PaymentRegistrationServiceTest {
                         LocalDateTime.now().minusDays(1)));
 
         assertThat(response.status()).isEqualTo(VerificationStatus.REJECTED_OVERPAY);
+        verify(receiptRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void rejectsOverpayInBalanceAccumulation() {
+        // Bug fix: accumulated balance must also respect maxOverpay.
+        // price=1000, maxOverpay=50, existing=500, new payment=600 → total=1100 > 1050 → REJECTED
+        when(receiptRepository.findByCheckNumber(CHECK)).thenReturn(Optional.empty());
+        UserBalanceEntity entity = new UserBalanceEntity("u1");
+        entity.add(new BigDecimal("500"));
+        when(userBalanceRepository.findByUserId("u1")).thenReturn(Optional.of(entity));
+
+        VerifyReceiptResponse response = service.register(
+                command(new BigDecimal("600"), new BigDecimal("1000"), true, new BigDecimal("50"),
+                        LocalDateTime.now().minusDays(1)));
+
+        assertThat(response.status()).isEqualTo(VerificationStatus.REJECTED_OVERPAY);
+        assertThat(entity.getBalance()).isEqualByComparingTo("500"); // unchanged
+        verify(userBalanceRepository, never()).save(any());
         verify(receiptRepository, never()).saveAndFlush(any());
     }
 
